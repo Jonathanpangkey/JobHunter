@@ -63,7 +63,7 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-2.5-flash-lite' }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
           SCORER_BATCH_SIZE: ${{ github.event.inputs.scorer_limit || vars.SCORER_BATCH_SIZE || '25' }}
           SCORER_DELAY_SEC: ${{ vars.SCORER_DELAY_SEC || '4.5' }}
         run: |

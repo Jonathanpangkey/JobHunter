@@ -145,7 +145,7 @@ class GeminiScorer:
     def __init__(
         self,
         api_key: str,
-        model: str = "gemini-2.5-flash-lite",
+        model: str = "gemini-3.5-flash-lite",
         max_retries: int = 4,
     ) -> None:
         if not api_key:
