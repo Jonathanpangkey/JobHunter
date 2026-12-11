@@ -90,7 +90,7 @@ class WorkerConfig:
         default_factory=lambda: os.getenv("VAPID_PRIVATE_KEY", "").strip()
     )
     vapid_subject: str = field(
-        default_factory=lambda: os.getenv("VAPID_SUBJECT", "mailto:admin@jobhunter.local").strip()
+        default_factory=lambda: os.getenv("VAPID_SUBJECT", "mailto:noreply@jobhunter.com").strip()
     )
     retention_days: int = field(
         default_factory=lambda: int(os.getenv("RETENTION_DAYS", "30"))
