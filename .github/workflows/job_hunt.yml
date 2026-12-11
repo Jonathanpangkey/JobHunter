@@ -1,0 +1,90 @@
+name: AI Job Hunter Pipeline
+
+on:
+  schedule:
+    # 3x daily WIB (UTC+7): 08:00, 13:00, 19:00 WIB
+    - cron: "0 1,6,12 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Run scraper and scorer without writing to Supabase"
+        required: false
+        default: "false"
+        type: boolean
+      scorer_limit:
+        description: "Max unscored jobs to evaluate in this run"
+        required: false
+        default: "25"
+        type: string
+
+concurrency:
+  group: ai-job-hunter-pipeline
+  cancel-in-progress: false
+
+jobs:
+  scrape-and-score:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: "worker/requirements.txt"
+
+      - name: Install worker dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r worker/requirements.txt
+
+      - name: Run Job Scraper (Sprint 1)
+        env:
+          STORAGE_BACKEND: supabase
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SCRAPER_SITES: ${{ vars.SCRAPER_SITES || 'linkedin,indeed' }}
+          SCRAPER_HOURS_OLD: ${{ vars.SCRAPER_HOURS_OLD || '24' }}
+          SCRAPER_RESULTS_WANTED: ${{ vars.SCRAPER_RESULTS_WANTED || '20' }}
+        run: |
+          if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
+            python worker/scrape.py --dry-run
+          else
+            python worker/scrape.py
+          fi
+
+      - name: Run AI Scoring Engine (Sprint 2)
+        env:
+          STORAGE_BACKEND: supabase
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-2.5-flash-lite' }}
+          SCORER_BATCH_SIZE: ${{ github.event.inputs.scorer_limit || vars.SCORER_BATCH_SIZE || '25' }}
+          SCORER_DELAY_SEC: ${{ vars.SCORER_DELAY_SEC || '4.5' }}
+        run: |
+          if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
+            python worker/scorer.py --dry-run
+          else
+            python worker/scorer.py
+          fi
+
+      - name: Send Web Push Notifications (Sprint 4)
+        env:
+          STORAGE_BACKEND: supabase
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          VAPID_SUBJECT: ${{ vars.VAPID_SUBJECT || 'mailto:admin@jobhunter.local' }}
+        run: |
+          if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
+            python worker/notifier.py --dry-run
+          else
+            python worker/notifier.py
+          fi
+
