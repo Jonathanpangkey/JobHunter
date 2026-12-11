@@ -92,6 +92,9 @@ class WorkerConfig:
     vapid_subject: str = field(
         default_factory=lambda: os.getenv("VAPID_SUBJECT", "mailto:admin@jobhunter.local").strip()
     )
+    retention_days: int = field(
+        default_factory=lambda: int(os.getenv("RETENTION_DAYS", "30"))
+    )
 
     @property
     def use_supabase(self) -> bool:

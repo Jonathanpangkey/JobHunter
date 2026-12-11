@@ -63,3 +63,29 @@ def test_sqlite_unnotified_high_match_and_mark_notified(tmp_path: Path) -> None:
     repo.mark_jobs_notified([high[0].id])
     assert repo.get_unnotified_high_match_jobs(min_score=80) == []
 
+
+def test_sqlite_cleanup_old_jobs_keeps_saved_and_applied(tmp_path: Path) -> None:
+    import sqlite3
+    from datetime import datetime, timedelta, timezone
+
+    db_path = tmp_path / "cleanup_test.db"
+    repo = SQLiteJobRepository(db_path)
+
+    jobs = [
+        JobRecord(compute_job_hash("A", "Old New", "Remote"), "Old New", "A", "Remote", "indeed", "https://e.com/1", ""),
+        JobRecord(compute_job_hash("B", "Old Saved", "Remote"), "Old Saved", "B", "Remote", "indeed", "https://e.com/2", ""),
+        JobRecord(compute_job_hash("C", "Old Applied", "Remote"), "Old Applied", "C", "Remote", "indeed", "https://e.com/3", ""),
+        JobRecord(compute_job_hash("D", "Recent New", "Remote"), "Recent New", "D", "Remote", "indeed", "https://e.com/4", ""),
+    ]
+    repo.insert_jobs(jobs)
+
+    old_ts = (datetime.now(timezone.utc) - timedelta(days=45)).isoformat()
+    with sqlite3.connect(db_path) as conn:
+        conn.execute("UPDATE jobs SET created_at = ? WHERE title LIKE 'Old %'", (old_ts,))
+        conn.execute("UPDATE jobs SET status = 'saved' WHERE title = 'Old Saved'")
+        conn.execute("UPDATE jobs SET status = 'applied' WHERE title = 'Old Applied'")
+
+    deleted = repo.cleanup_old_jobs(retention_days=30)
+    assert deleted == 1
+    assert repo.count_jobs() == 3
+

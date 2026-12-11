@@ -7,7 +7,7 @@ import sqlite3
 import uuid
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -115,6 +115,10 @@ class JobRepository(ABC):
     @abstractmethod
     def delete_push_subscription(self, endpoint: str) -> None:
         """Remove an expired/gone push subscription."""
+
+    @abstractmethod
+    def cleanup_old_jobs(self, retention_days: int = 30) -> int:
+        """Delete jobs older than retention_days with status in (new, rejected, archived)."""
 
 
 class SQLiteJobRepository(JobRepository):
@@ -325,6 +329,21 @@ class SQLiteJobRepository(JobRepository):
         with self._connect() as conn:
             conn.execute("DELETE FROM push_subscriptions WHERE endpoint = ?", (endpoint,))
 
+    def cleanup_old_jobs(self, retention_days: int = 30) -> int:
+        if retention_days <= 0:
+            return 0
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=retention_days)).isoformat()
+        with self._connect() as conn:
+            cursor = conn.execute(
+                """
+                DELETE FROM jobs
+                WHERE created_at < ?
+                  AND status IN ('new', 'rejected', 'archived')
+                """,
+                (cutoff,),
+            )
+            return int(cursor.rowcount)
+
 
 class SupabaseJobRepository(JobRepository):
     """Supabase PostgreSQL repository via official supabase-py client."""
@@ -458,6 +477,19 @@ class SupabaseJobRepository(JobRepository):
 
     def delete_push_subscription(self, endpoint: str) -> None:
         self.client.table("push_subscriptions").delete().eq("endpoint", endpoint).execute()
+
+    def cleanup_old_jobs(self, retention_days: int = 30) -> int:
+        if retention_days <= 0:
+            return 0
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=retention_days)).isoformat()
+        res = (
+            self.client.table("jobs")
+            .delete()
+            .lt("created_at", cutoff)
+            .in_("status", ["new", "rejected", "archived"])
+            .execute()
+        )
+        return len(res.data or [])
 
 
 def create_repository(config: WorkerConfig) -> JobRepository:

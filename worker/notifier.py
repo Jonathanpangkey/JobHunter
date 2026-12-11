@@ -124,6 +124,12 @@ def main() -> int:
         sent_count,
         len(notified_ids),
     )
+
+    if not args.dry_run:
+        deleted = repo.cleanup_old_jobs(config.retention_days)
+        if deleted > 0:
+            logger.info("Auto-cleanup removed %d jobs older than %d days.", deleted, config.retention_days)
+
     return 0
 
 
